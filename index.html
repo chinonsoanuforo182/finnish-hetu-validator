@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Finnish Personal Identity Code Checker</title>
+<style>
+ body{font-family:Arial,sans-serif;background:#f3f6fa;color:#172033;margin:0;padding:24px}main{max-width:850px;margin:auto;background:white;padding:28px;border-radius:14px;box-shadow:0 6px 24px #0001}h1{margin-top:0}section{border:1px solid #dce3ed;border-radius:12px;padding:18px;margin:18px 0}label{display:block;font-weight:bold;margin:10px 0 5px}input,select,button{font-size:16px;padding:10px;border:1px solid #bbc6d5;border-radius:8px}input,select{width:100%;box-sizing:border-box}button{background:#1455a3;color:white;border:0;cursor:pointer;margin-top:12px}button:hover{background:#0d417e}.result{padding:12px;border-radius:8px;margin-top:12px;white-space:pre-wrap;background:#eef3f8}.ok{background:#e5f6e9;color:#12522a}.bad{background:#ffebeb;color:#7a1b1b}.note{color:#555;font-size:14px}.row{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:600px){.row{grid-template-columns:1fr}}
+</style>
+</head>
+<body><main>
+<h1>Finnish Personal Identity Code (HETU)</h1>
+<p>Validate an identity code or generate its checksum character. Enter dates as DD/MM/YYYY in the generator.</p>
+<section><h2>1. Validate an identity code</h2>
+<label for="hetu">Personal identity code</label><input id="hetu" placeholder="131052-308T" maxlength="11" autocomplete="off">
+<button onclick="validateHetu()">Check identity code</button><div id="validationResult" class="result" aria-live="polite">Result will appear here.</div>
+</section>
+<section><h2>2. Generate an identity code check character</h2>
+<label for="birthdate">Date of birth (DD/MM/YYYY)</label><input id="birthdate" placeholder="13/10/1952" maxlength="10">
+<div class="row"><div><label for="sex">Sex (assignment convention)</label><select id="sex"><option value="F">Female</option><option value="M">Male</option></select></div><div><label for="century">Century separator</label><select id="century"><option value="-">- (1900–1999)</option><option value="+">+ (1800–1899)</option><option value="A">A (2000–2099)</option></select></div></div>
+<label for="individual">Individual number (2–899, parity determines sex)</label><input id="individual" type="number" min="2" max="899" placeholder="e.g. 308">
+<button onclick="generateCode()">Generate check character and code</button><div id="generationResult" class="result" aria-live="polite">Result will appear here.</div>
+<p class="note">The number must be odd for male and even for female. This is a classroom exercise, not an official identity-code issuing tool.</p>
+</section>
+</main>
+<script>
+const CHECK_CODES = "0123456789ABCDEFHJKLMNPRSTUVWXY";
+function parseDateDDMMYY(ddmmyy){
+ if(!/^\d{6}$/.test(ddmmyy)) return {ok:false,reason:"Date part must contain six digits (DDMMYY)."};
+ const d=Number(ddmmyy.slice(0,2)),m=Number(ddmmyy.slice(2,4)),y=Number(ddmmyy.slice(4,6));
+ if(m<1||m>12) return {ok:false,reason:"Month is incorrect."};
+ const fullYear= y; // Date validity is checked against a leap year-safe calendar date below.
+ const daysInMonth=[31, (isLeapYear(2000+y)?29:28),31,30,31,30,31,31,30,31,30,31];
+ if(d<1||d>daysInMonth[m-1]) return {ok:false,reason:"Day is incorrect for the selected month."};
+ return {ok:true,day:d,month:m,year:y};
+}
+function isLeapYear(y){return y%4===0&&(y%100!==0||y%400===0);}
+function getFullYear(yy,separator){if(separator==='+')return 1800+yy;if(separator==='-')return 1900+yy;if(separator==='A')return 2000+yy;return null;}
+function validateFront(ddmmyy,separator){const p=parseDateDDMMYY(ddmmyy);if(!p.ok)return p;const y=getFullYear(p.year,separator);if(y===null)return {ok:false,reason:"Invalid century separator."};const maxDays=[31,(isLeapYear(y)?29:28),31,30,31,30,31,31,30,31,30,31];if(p.day>maxDays[p.month-1])return {ok:false,reason:"Day is incorrect for this month and year."};return {ok:true,day:p.day,month:p.month,year:y};}
+function checkCharacter(digits){const n=Number(digits);return CHECK_CODES[n%31];}
+function calculateAge(birthDate,today=new Date()){let years=today.getFullYear()-birthDate.getFullYear(),months=today.getMonth()-birthDate.getMonth(),days=today.getDate()-birthDate.getDate();if(days<0){months--;const prev=new Date(today.getFullYear(),today.getMonth(),0);days+=prev.getDate();}if(months<0){years--;months+=12;}return `${years} years, ${months} months, ${days} days`;}
+function dateFromParts(y,m,d){return new Date(y,m-1,d);}
+function validateHetu(){const input=document.getElementById('hetu').value.trim().toUpperCase();const box=document.getElementById('validationResult');const match=input.match(/^(\d{6})([+\-A])(\d{3})([0-9A-Y])$/);if(!match){box.className='result bad';box.textContent='Invalid format. Expected DDMMYY + separator (+, -, or A) + 3 digits + check character, e.g. 131052-308T.';return;}
+ const [,datePart,separator,ind,check]=match;const p=validateFront(datePart,separator);if(!p.ok){box.className='result bad';box.textContent='Invalid date: '+p.reason;return;}const individual=Number(ind);if(individual<2||individual>899){box.className='result bad';box.textContent='Individual number must be between 002 and 899.';return;}const expected=checkCharacter(datePart+ind);if(check!==expected){box.className='result bad';box.textContent=`Invalid check character. Expected ${expected}, not ${check}.`;return;}const sex=individual%2===0?'Female':'Male';const dob=dateFromParts(p.year,p.month,p.day);box.className='result ok';box.textContent=`Valid personal identity code.\nSex: ${sex}\nDate of birth: ${String(p.day).padStart(2,'0')}.${String(p.month).padStart(2,'0')}.${p.year}\nAge today: ${calculateAge(dob)}`;}
+function generateCode(){const box=document.getElementById('generationResult');const date=document.getElementById('birthdate').value.trim();const sex=document.getElementById('sex').value;const separator=document.getElementById('century').value;const individualRaw=document.getElementById('individual').value.trim();const dm=date.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);if(!dm){box.className='result bad';box.textContent='Enter the date in DD/MM/YYYY format.';return;}const [,dd,mm,yyyy]=dm;const year=Number(yyyy),month=Number(mm),day=Number(dd);const expectedCentury=getFullYear(Number(yyyy.slice(-2)),separator);if(expectedCentury!==year){box.className='result bad';box.textContent=`The selected separator ${separator} represents ${expectedCentury}, but the entered year is ${year}. Choose the matching separator.`;return;}const front=dd+mm+yyyy.slice(-2);const p=validateFront(front,separator);if(!p.ok){box.className='result bad';box.textContent='Invalid date: '+p.reason;return;}const n=Number(individualRaw);if(!Number.isInteger(n)||n<2||n>899){box.className='result bad';box.textContent='Enter an individual number from 2 to 899.';return;}if((sex==='M'&&n%2===0)||(sex==='F'&&n%2!==0)){box.className='result bad';box.textContent='Number parity does not match the selected sex. Male numbers are odd; female numbers are even.';return;}const padded=String(n).padStart(3,'0');const chk=checkCharacter(front+padded);const code=front+separator+padded+chk;box.className='result ok';box.textContent=`Generated code (classroom example): ${code}\nCheck character: ${chk}\nYou can test this code in the validation section above.`;}
+</script></body></html>
